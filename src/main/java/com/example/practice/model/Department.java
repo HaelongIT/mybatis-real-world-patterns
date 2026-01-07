@@ -1,0 +1,10 @@
+package com.example.practice.model;
+
+import lombok.Data;
+
+@Data
+public class Department {
+    private Long id;
+    private String deptName;
+    private String location;
+}

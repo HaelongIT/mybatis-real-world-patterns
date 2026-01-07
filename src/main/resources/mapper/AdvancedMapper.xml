@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.practice.mapper.AdvancedMapper">
+
+    <!-- 
+      1. Mg1515 Style: Implicit Join 
+      Oracle Legacy style: FROM Table A, Table B WHERE A.ID = B.ID
+    -->
+    <select id="selectEmployeeWithDept" resultType="map">
+        SELECT 
+            e.id as EMP_ID, 
+            e.name as EMP_NAME, 
+            d.dept_name as DEPT_NAME, 
+            d.location as LOCATION
+        FROM employee e, department d
+        WHERE e.department_id = d.id
+          <if test="deptId != null">
+              AND d.id = #{deptId}
+          </if>
+    </select>
+
+    <!-- 
+      2. Ac1572 Style: Explicit LEFT JOIN with ResultMap
+    -->
+    <resultMap id="EmployeeDetailMap" type="com.example.practice.model.EmployeeDetail">
+        <id property="id" column="ID"/>
+        <result property="name" column="NAME"/>
+        <result property="role" column="ROLE"/>
+        <result property="salary" column="SALARY"/>
+        <result property="deptName" column="DEPT_NAME"/>
+        <result property="location" column="LOCATION"/>
+    </resultMap>
+
+    <select id="selectEmployeeDetails" resultMap="EmployeeDetailMap">
+        SELECT 
+            A.id, 
+            A.name, 
+            A.role, 
+            A.salary,
+            B.dept_name, 
+            B.location
+        FROM employee A
+        LEFT JOIN department B ON A.department_id = B.id
+        WHERE 1=1
+        <if test="minSalary != null">
+            AND A.salary >= #{minSalary}
+        </if>
+        ORDER BY A.salary DESC
+    </select>
+
+    <!-- 
+      3. Ac152 Style: Complex Dynamic SQL
+      Demonstrates <choose>, <when>, <otherwise>, <trim>, and string concatenation
+    -->
+    <select id="searchProjects" resultType="com.example.practice.model.Project">
+        SELECT *
+        FROM project
+        <where>
+            <!-- String concatenation pattern (Oracle style: ||, H2 supports it automatically in compatibility modes or use concat) -->
+            <if test="keyword != null and keyword != ''">
+                AND (proj_name LIKE CONCAT('%', #{keyword}, '%') 
+                     OR status LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+            
+            <!-- Standard Choose/When pattern -->
+            <if test="statusFilter != null and statusFilter != ''">
+                <choose>
+                    <when test='statusFilter == "ALL"'>
+                        -- Select All (No Condition)
+                    </when>
+                    <when test='statusFilter == "ACTIVE_ONLY"'>
+                        AND status = 'ACTIVE'
+                    </when>
+                    <when test='statusFilter == "CLOSED"'>
+                        AND status IN ('COMPLETED', 'CANCELLED')
+                    </when>
+                    <otherwise>
+                        AND status = #{statusFilter}
+                    </otherwise>
+                </choose>
+            </if>
+
+            <!-- Numeric Range -->
+            <if test="minBudget != null">
+                AND budget &gt;= #{minBudget}
+            </if>
+        </where>
+        ORDER BY id
+    </select>
+    
+    <!-- 
+       4. Ac152 Style: Simulation of Stored Procedure / Multi-delete
+       Using basic DELETE for the exercise as standard MyBatis <delete> is single statement.
+       In a real scenario, this would call a procedure like { call DELETE_PROC(...) }
+    -->
+    <delete id="deleteProjectWithDependencies">
+        DELETE FROM project WHERE id = #{projId}
+        <!-- Note: Dependencies (project_assignment) should normally be deleted first or via cascade. 
+             This is just to show the Mapper definition. -->
+    </delete>
+
+    <!-- 
+      5. Mg1412 Style: Aggregation & Logic in SQL 
+      Simulates selectOutcheSummary and DECODE usage
+    -->
+    <select id="selectDeptSummary" resultType="com.example.practice.model.DepartmentSummary">
+        SELECT 
+            d.dept_name as deptName,
+            COUNT(e.id) as employeeCount,
+            SUM(e.salary) as totalSalary,
+            AVG(e.salary) as averageSalary,
+            CASE 
+                WHEN AVG(e.salary) >= 80000 THEN 'High'
+                WHEN AVG(e.salary) >= 60000 THEN 'Medium'
+                ELSE 'Low'
+            END as salaryGrade
+        FROM department d
+        LEFT JOIN employee e ON d.id = e.department_id
+        GROUP BY d.dept_name
+        ORDER BY totalSalary DESC
+    </select>
+
+</mapper>
